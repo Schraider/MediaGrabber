@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Media Grabber</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" data-icon="download"></div>
+      <span data-i18n="app_name">Media Grabber</span>
+    </div>
+
+    <div class="status" id="status">
+      <span class="dot"></span>
+      <span class="status-text" id="status-text" data-i18n="connecting">Connecting…</span>
+      <div class="progress hidden" id="progress"><i></i></div>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="btn-start"><span data-icon="refresh"></span><span data-i18n="check_now">Check now</span></button>
+      <button class="btn hidden" id="btn-stop"><span data-icon="stop"></span><span data-i18n="stop">Stop</span></button>
+      <button class="btn ghost lang-btn" id="btn-lang" data-i18n-title="language_toggle">TR</button>
+      <button class="btn ghost icon-btn e-btn" id="btn-events" data-i18n-title="events">E</button>
+      <button class="btn ghost icon-btn" id="btn-accounts" data-i18n-title="accounts"><span data-icon="users"></span></button>
+      <button class="btn ghost icon-btn" id="btn-settings" data-i18n-title="settings"><span data-icon="settings"></span></button>
+      <button class="btn ghost icon-btn" id="btn-log" data-i18n-title="log"><span data-icon="list"></span><i class="badge-dot hidden" id="log-dot"></i></button>
+      <button class="btn ghost icon-btn" id="btn-folder" data-i18n-title="open_folder"><span data-icon="folder"></span></button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+
+  <section class="filters" id="filters">
+    <div class="chips" id="chips"></div>
+    <div class="segmented" id="type-filter">
+      <button data-type="all" class="active" data-i18n="all">All</button>
+      <button data-type="video" data-i18n="video">Video</button>
+      <button data-type="image" data-i18n="photo">Photo</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="hide-copied"><span class="sw"></span><span data-i18n="hide_copied">Hide copied</span></label>
+    <div class="search"><span data-icon="search"></span><input id="search" data-i18n-placeholder="search" placeholder="Search…"></div>
+  </section>
+
+  <main>
+    <div class="grid" id="grid"></div>
+    <div id="empty"></div>
+    <div class="more-sentinel" id="sentinel"></div>
+  </main>
+
+  <div class="backdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <h2 id="drawer-title"></h2>
+      <button class="btn ghost icon-btn" id="drawer-close" data-i18n-title="close"><span data-icon="x"></span></button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-foot hidden" id="drawer-foot"></div>
+  </aside>
+
+  <div class="lightbox" id="lightbox">
+    <button class="close" id="lb-close"><span data-icon="x"></span></button>
+    <button class="nav prev" id="lb-prev"><span data-icon="left"></span></button>
+    <div id="lb-content"></div>
+    <button class="nav next" id="lb-next"><span data-icon="right"></span></button>
+    <div class="counter" id="lb-counter"></div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="/static/i18n.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

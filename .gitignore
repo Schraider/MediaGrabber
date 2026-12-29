@@ -1,0 +1,13 @@
+/target
+MediaGrabber.exe
+# settings and downloads (config.json can hold access tokens)
+config.json
+durum.json
+accounts.xlsx
+indirilenler/
+indirilenler.sqlite3
+*_cookies.txt
+.sunucu.json
+.pencere/
+tools/
+*.tmp
