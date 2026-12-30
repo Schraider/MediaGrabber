@@ -1,5 +1,4 @@
 /target
-MediaGrabber.exe
 # settings and downloads (config.json can hold access tokens)
 config.json
 durum.json
