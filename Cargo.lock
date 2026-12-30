@@ -1641,7 +1641,7 @@ dependencies = [
 
 [[package]]
 name = "mediagrabber"
-version = "3.0.0"
+version = "3.0.1"
 dependencies = [
  "chrono",
  "fancy-regex 0.22.0",

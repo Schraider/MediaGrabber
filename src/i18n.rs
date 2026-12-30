@@ -26,6 +26,7 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("scan_error", "Scan error: {e}", "Tarama hatası: {e}"),
     ("ig_not_configured", "Instagram API is not set up: enter a token in Settings → Instagram, or switch the method to 'With cookies'.", "Instagram API ayarlanmamış: Ayarlar → Instagram bölümünden token girin ya da yöntemi 'Çerez ile' yapın."),
     ("ig_no_stories", "Note: the official API does not provide stories; stories skipped.", "Not: Resmi API hikayeleri vermiyor, hikayeler atlandı."),
+    ("ig_split_videos", "{n} Instagram post(s) have a video saved in two pieces (picture and sound). Downloading them again…", "{n} Instagram gönderisinin videosu iki parça (görüntü ve ses) olarak kalmış. Yeniden indiriliyor…"),
     ("ig_no_media_url", "{url}: the API returned no media link (can happen with reels using copyrighted music); skipped.", "{url}: API medya linki vermedi (telifli müzikli reels'te olabiliyor), atlandı."),
     ("download_failed", "Could not download {url}: {e}", "İndirilemedi {url}: {e}"),
     ("ig_api_error", "Instagram API: {e}", "Instagram API: {e}"),

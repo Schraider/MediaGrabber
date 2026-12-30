@@ -94,6 +94,7 @@ The app creates `accounts.xlsx` in its own folder the first time it starts. **Th
 ## Login
 - **TikTok:** works without logging in.
 - **Instagram FanSites** are usually personal accounts: use the *With cookies* method (the official API only reads Business/Creator accounts).
+- **Instagram video quality:** with cookies, videos are downloaded as ready-made files with sound. If `ffmpeg.exe` is in the `tools` folder (or on the PATH), the app takes Instagram's separate picture and sound streams instead and joins them; these can have a higher resolution.
 - **X and Instagram:**
   1. Install the "Get cookies.txt LOCALLY" extension in Chrome.
   2. Log in on the site and press Export.
@@ -133,4 +134,5 @@ Takip edilen hesaplardaki yeni fotoğraf ve videoları otomatik indirir. Her gö
 - **Giriş:**
   - TikTok girişsiz çalışır.
   - X ve Instagram için Chrome'daki "Get cookies.txt LOCALLY" eklentisiyle Export yap. İnen dosyayı Hesaplar → Giriş durumu bölümüne sürükle.
+- **Instagram video kalitesi:** Çerezle girişte videolar sesli, hazır dosya olarak iner. `tools` klasöründe (ya da PATH'te) `ffmpeg.exe` varsa uygulama ayrı görüntü ve ses akışlarını indirip birleştirir; bunların çözünürlüğü daha yüksek olabilir.
 - **cookies.txt dosyalarını kimseyle paylaşma.**

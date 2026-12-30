@@ -4,6 +4,7 @@ use crate::config::{Config, app_dir, load_json, now, save_json};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -75,12 +76,23 @@ fn tool_path() -> PathBuf {
 
 /// The gallery-dl to run: the app's own copy, or else one found on the PATH.
 pub fn find_tool() -> Option<PathBuf> {
-    let own = tool_path();
-    if own.is_file() {
-        return Some(own);
-    }
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|dir| dir.join("gallery-dl.exe")).find(|p| p.is_file())
+    find_program("gallery-dl.exe")
+}
+
+/// ffmpeg is optional: Instagram videos get their best quality with it.
+pub fn find_ffmpeg() -> Option<PathBuf> {
+    find_program("ffmpeg.exe")
+}
+
+/// The app's `tools` folder, then the PATH.
+pub fn tool_search_path() -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = std::iter::once(app_dir().join("tools")).chain(std::env::split_paths(&path));
+    std::env::join_paths(dirs).unwrap_or(path)
+}
+
+fn find_program(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&tool_search_path()).map(|dir| dir.join(name)).find(|p| p.is_file())
 }
 
 /// True when there is no tool yet or the last look for a new version is a day old.

@@ -82,6 +82,7 @@ pub struct Engine {
     book: Mutex<(AccountBook, Signature)>,
     book_enabled: AtomicBool,
     stop_flag: AtomicBool,
+    split_videos_checked: AtomicBool,
     job: Mutex<Option<Arc<Job>>>,
 }
 
@@ -466,6 +467,7 @@ impl Engine {
             book: Mutex::new((AccountBook::new(accounts_file()), None)),
             book_enabled: AtomicBool::new(false),
             stop_flag: AtomicBool::new(false),
+            split_videos_checked: AtomicBool::new(false),
             job: Mutex::new(None),
         })
     }
@@ -680,6 +682,11 @@ impl Engine {
         let (mut total, mut problems) = (0, vec![]);
         let uses_api = |a: &Account| a.platform == "instagram" && cfg.instagram_mode == "api";
         let tool = if accounts.iter().all(uses_api) { None } else { self.prepare_tool() };
+        if let Some(tool) = &tool
+            && accounts.iter().any(|a| a.platform == "instagram" && !uses_api(a))
+        {
+            total += self.repair_split_videos(tool, cfg);
+        }
         for (n, acc) in accounts.iter().enumerate() {
             if self.stopped() {
                 break;
@@ -695,7 +702,10 @@ impl Engine {
             let result = if uses_api(acc) {
                 self.run_instagram_api(acc, cfg)
             } else if let Some(tool) = &tool {
-                self.run_gallery_dl(tool, acc, cfg)
+                self.run_gallery_dl(
+                    tool,
+                    gallery_dl_args(cfg, &acc.platform, &acc.username, net::find_ffmpeg().is_some()),
+                )
             } else {
                 RunResult { had_error: true, extract_failed: true, ..Default::default() }
             };
@@ -769,11 +779,34 @@ impl Engine {
         }
     }
 
-    fn run_gallery_dl(self: &Arc<Self>, tool: &Path, acc: &Account, cfg: &Config) -> RunResult {
+    /// Downloads the Instagram videos again that version 3.0.0 left in two pieces. The archive
+    /// lists them as downloaded, so the normal check would skip them for ever.
+    fn repair_split_videos(self: &Arc<Self>, tool: &Path, cfg: &Config) -> usize {
+        if !cfg.videos || self.split_videos_checked.load(Ordering::SeqCst) {
+            return 0;
+        }
+        let links = posts::split_videos(Path::new(&cfg.output_dir));
+        if !links.is_empty() {
+            self.log("info", "ig_split_videos", &[("n", &links.len().to_string())]);
+        }
+        let mut files = 0;
+        for links in links.chunks(100) {
+            if self.stopped() {
+                break;
+            }
+            files += self.run_gallery_dl(tool, split_video_args(cfg, net::find_ffmpeg().is_some(), links)).files;
+        }
+        // once per start: a deleted post would fail again on every check
+        self.split_videos_checked.store(!self.stopped(), Ordering::SeqCst);
+        files
+    }
+
+    fn run_gallery_dl(self: &Arc<Self>, tool: &Path, args: Vec<String>) -> RunResult {
         let mut result = RunResult::default();
         let child = Command::new(tool)
-            .args(gallery_dl_args(cfg, &acc.platform, &acc.username))
+            .args(args)
             .current_dir(app_dir())
+            .env("PATH", net::tool_search_path())
             .env("PYTHONUTF8", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -945,7 +978,8 @@ fn read_lines(source: Option<impl Read + Send + 'static>, send: mpsc::Sender<Str
     });
 }
 
-fn gallery_dl_args(cfg: &Config, platform: &str, username: &str) -> Vec<String> {
+/// The options that every gallery-dl run needs.
+fn common_args(cfg: &Config, platform: &str, ffmpeg: bool) -> Vec<String> {
     let mut args: Vec<String> = vec![];
     let mut add = |items: &[&str]| args.extend(items.iter().map(|s| s.to_string()));
     add(&["-d", &cfg.output_dir, "--sleep-request", &cfg.sleep.to_string()]);
@@ -953,13 +987,10 @@ fn gallery_dl_args(cfg: &Config, platform: &str, username: &str) -> Vec<String> 
     add(&["-P", "metadata", "-O", "directory=.meta"]);
     // without this, file names with Korean letters arrive as "???"
     add(&["-o", "output.stdout=utf-8", "-o", "output.stderr=utf-8"]);
-    if cfg.only_new {
-        // stop after 20 files in a row that were already downloaded
-        add(&["--download-archive", &archive_file().to_string_lossy(), "-A", "20"]);
-    }
-    let range = format!("1-{}", cfg.max_posts);
-    if cfg.max_posts > 0 {
-        add(&["--post-range", &range]);
+    if platform == "instagram" && !ffmpeg {
+        // Instagram's best quality comes as separate picture and sound, which only ffmpeg can join;
+        // without it, take the ready-made video
+        add(&["-o", "videos=merged"]);
     }
     let cookie = cfg.cookies.get(platform);
     if cookie.mode == COOKIE_FILE {
@@ -969,10 +1000,36 @@ fn gallery_dl_args(cfg: &Config, platform: &str, username: &str) -> Vec<String> 
     } else if cookie.mode != COOKIE_NONE {
         add(&["--cookies-from-browser", &cookie.mode]);
     }
+    args
+}
+
+fn extension_filter(extensions: &[&str]) -> String {
+    let list: Vec<String> = extensions.iter().map(|e| format!("'{e}'")).collect();
+    format!("extension.lower() in ({})", list.join(", "))
+}
+
+/// Only the videos of the given Instagram posts, also when the archive lists them.
+fn split_video_args(cfg: &Config, ffmpeg: bool, links: &[String]) -> Vec<String> {
+    let mut args = common_args(cfg, "instagram", ffmpeg);
+    args.extend(["--filter".to_string(), extension_filter(&VIDEO_EXTS)]);
+    args.extend_from_slice(links);
+    args
+}
+
+fn gallery_dl_args(cfg: &Config, platform: &str, username: &str, ffmpeg: bool) -> Vec<String> {
+    let mut args = common_args(cfg, platform, ffmpeg);
+    let mut add = |items: &[&str]| args.extend(items.iter().map(|s| s.to_string()));
+    if cfg.only_new {
+        // stop after 20 files in a row that were already downloaded
+        add(&["--download-archive", &archive_file().to_string_lossy(), "-A", "20"]);
+    }
+    let range = format!("1-{}", cfg.max_posts);
+    if cfg.max_posts > 0 {
+        add(&["--post-range", &range]);
+    }
     if cfg.photos != cfg.videos {
         let wanted: &[&str] = if cfg.photos { &IMAGE_EXTS } else { &VIDEO_EXTS };
-        let list: Vec<String> = wanted.iter().map(|e| format!("'{e}'")).collect();
-        add(&["--filter", &format!("extension.lower() in ({})", list.join(", "))]);
+        add(&["--filter", &extension_filter(wanted)]);
     }
     match platform {
         "twitter" => {
@@ -1009,12 +1066,18 @@ mod tests {
     fn gallery_dl_options() {
         let mut cfg = Config { photos: false, max_posts: 5, ..Default::default() };
         cfg.cookies.instagram = Cookie { mode: "firefox".into(), file: String::new() };
-        let args = gallery_dl_args(&cfg, "tiktok", "a.b").join(" ");
+        let args = gallery_dl_args(&cfg, "tiktok", "a.b", false).join(" ");
         assert!(args.contains("--post-range 1-5") && args.contains("tiktok-range=1-5"));
         assert!(args.contains("extension.lower() in ('mp4', 'mov', 'webm', 'm4v', 'mkv')"));
         assert!(args.ends_with("https://www.tiktok.com/@a.b") && !args.contains("cookies"));
-        let args = gallery_dl_args(&cfg, "instagram", "a").join(" ");
+        assert!(!args.contains("videos=merged"));
+        let args = gallery_dl_args(&cfg, "instagram", "a", false).join(" ");
         assert!(args.contains("--cookies-from-browser firefox") && args.contains("include=posts,reels https"));
+        assert!(args.contains("videos=merged") && args.contains("--download-archive"));
+        assert!(!gallery_dl_args(&cfg, "instagram", "a", true).join(" ").contains("videos=merged"));
+        let args = split_video_args(&cfg, false, &["https://www.instagram.com/p/X/".into()]).join(" ");
+        assert!(args.contains("videos=merged") && args.contains("--cookies-from-browser firefox"));
+        assert!(!args.contains("archive") && args.ends_with("'mkv') https://www.instagram.com/p/X/"));
     }
 
     #[test]

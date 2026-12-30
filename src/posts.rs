@@ -3,7 +3,7 @@
 use crate::config::{Config, default_templates, fill, is_platform, load_json, platform_label};
 use chrono::{DateTime, FixedOffset, NaiveDateTime, Utc};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -127,6 +127,25 @@ fn children(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
 }
 
+/// Links of the Instagram posts whose video is only there in two pieces, picture and sound
+/// ("ID.fdash-1v.mp4" and "ID.fdash-2a.m4a"): version 3.0.0 left them so without ffmpeg.
+pub fn split_videos(output_dir: &Path) -> Vec<String> {
+    let mut links = BTreeSet::new();
+    for dir in children(&output_dir.join("instagram")) {
+        let ids: BTreeSet<String> = children(&dir)
+            .filter_map(|f| Some(f.file_name()?.to_str()?.split_once(".fdash-")?.0.to_string()))
+            .filter(|id| !VIDEO_EXTS.iter().any(|e| dir.join(format!("{id}.{e}")).is_file()))
+            .collect();
+        let link = |id: &String| {
+            let metas = VIDEO_EXTS.iter().filter_map(|e| load_json(&dir.join(".meta").join(format!("{id}.{e}.json"))));
+            metas.filter_map(|d| text(&d, "post_url")).next()
+        };
+        // stories are gone after a day
+        links.extend(ids.iter().filter_map(link).filter(|l| l.contains("/p/") || l.contains("/reel/")));
+    }
+    links.into_iter().collect()
+}
+
 /// All the posts in the download folder, newest first.
 pub fn scan_posts(output_dir: &Path, cache: &mut MetaCache) -> Vec<Post> {
     let mut posts: Vec<(Post, Vec<(i64, String)>)> = vec![];
@@ -186,4 +205,29 @@ pub fn post_text(cfg: &Config, post: &Post, display: &str) -> (String, String) {
         &[("date", &date), ("user", display), ("url", &post.url), ("platform", platform_label(&post.platform))],
     );
     (date, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_videos_in_two_pieces() {
+        let root = std::env::temp_dir().join(format!("mediagrabber-split-{}", std::process::id()));
+        let meta = root.join("instagram").join("a").join(".meta");
+        std::fs::create_dir_all(&meta).unwrap();
+        let file = |name: &str| std::fs::write(meta.parent().unwrap().join(name), "").unwrap();
+        for (id, kind) in [("1", "p/A"), ("2", "reel/B"), ("3", "p/C"), ("4", "stories/a")] {
+            let link = format!(r#"{{"post_url": "https://www.instagram.com/{kind}/"}}"#);
+            std::fs::write(meta.join(format!("{id}.mp4.json")), link).unwrap();
+        }
+        file("1.fdash-10v.mp4");
+        file("1.fdash-11a.m4a");
+        file("2.mp4"); // complete, its pieces were left behind
+        file("2.fdash-20v.mp4");
+        file("4.fdash-40v.mp4"); // 3 was deleted by the user, 4 is a story
+        let found = split_videos(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, ["https://www.instagram.com/p/A/"]);
+    }
 }
